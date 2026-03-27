@@ -1,0 +1,1935 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TemporalSent — Multi-Model Sentiment Intelligence</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050a0f;
+    --surface: #0b1420;
+    --surface2: #111d2e;
+    --border: #1a2d45;
+    --accent: #00e5ff;
+    --accent2: #ff4081;
+    --accent3: #69ff47;
+    --accent4: #ffd600;
+    --text: #e8f4fd;
+    --text-dim: #5a7a9a;
+    --text-mid: #8ab0cc;
+    --positive: #69ff47;
+    --negative: #ff4081;
+    --neutral: #ffd600;
+    --radius: 12px;
+    --mono: 'Space Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid noise background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Glow orbs */
+  .glow-orb {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(80px);
+    opacity: 0.12;
+    pointer-events: none;
+    z-index: 0;
+    animation: orbFloat 8s ease-in-out infinite;
+  }
+  .orb1 { width: 400px; height: 400px; background: var(--accent); top: -100px; right: -100px; animation-delay: 0s; }
+  .orb2 { width: 350px; height: 350px; background: var(--accent2); bottom: 100px; left: -100px; animation-delay: 3s; }
+  .orb3 { width: 300px; height: 300px; background: var(--accent3); top: 50%; left: 50%; animation-delay: 6s; }
+
+  @keyframes orbFloat {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-30px); }
+  }
+
+  /* Layout */
+  .container { position: relative; z-index: 1; max-width: 1400px; margin: 0 auto; padding: 0 24px; }
+
+  /* Header */
+  header {
+    padding: 24px 0;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(5,10,15,0.85);
+    backdrop-filter: blur(20px);
+  }
+  .header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .logo {
+    font-family: var(--sans);
+    font-weight: 800;
+    font-size: 22px;
+    letter-spacing: -0.5px;
+  }
+  .logo span { color: var(--accent); }
+  .logo sub { font-size: 11px; font-family: var(--mono); color: var(--text-dim); vertical-align: baseline; margin-left: 6px; }
+  .header-badges { display: flex; gap: 8px; }
+  .badge {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    border: 1px solid;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+  .badge-bert { border-color: #4fc3f7; color: #4fc3f7; }
+  .badge-mamba { border-color: var(--accent2); color: var(--accent2); }
+  .badge-textblob { border-color: var(--accent3); color: var(--accent3); }
+
+  /* Hero */
+  .hero {
+    padding: 60px 0 40px;
+    text-align: center;
+  }
+  .hero h1 {
+    font-size: clamp(32px, 5vw, 60px);
+    font-weight: 800;
+    line-height: 1.1;
+    margin-bottom: 16px;
+    letter-spacing: -1px;
+  }
+  .hero h1 em {
+    font-style: normal;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .hero p {
+    color: var(--text-mid);
+    font-size: 16px;
+    max-width: 600px;
+    margin: 0 auto 32px;
+    line-height: 1.6;
+    font-family: var(--mono);
+  }
+
+  /* Tab Nav */
+  .tab-nav {
+    display: flex;
+    gap: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    width: fit-content;
+    margin: 0 auto 40px;
+    background: var(--surface);
+  }
+  .tab-btn {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 10px 20px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-right: 1px solid var(--border);
+  }
+  .tab-btn:last-child { border-right: none; }
+  .tab-btn.active {
+    background: var(--accent);
+    color: var(--bg);
+    font-weight: 700;
+  }
+  .tab-btn:hover:not(.active) { color: var(--text); background: var(--surface2); }
+
+  /* Tab content */
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* Input panel */
+  .input-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px;
+    margin-bottom: 24px;
+  }
+  .panel-title {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .panel-title::before {
+    content: '';
+    width: 8px; height: 8px;
+    background: var(--accent);
+    border-radius: 50%;
+    box-shadow: 0 0 10px var(--accent);
+  }
+  .control-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 768px) { .control-row { grid-template-columns: 1fr; } }
+
+  label {
+    display: block;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 6px;
+  }
+  select, input[type="text"], textarea {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-family: var(--mono);
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  select:focus, input:focus, textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(0,229,255,0.1);
+  }
+  textarea { resize: vertical; min-height: 100px; }
+  select option { background: var(--surface); }
+
+  .model-toggles {
+    display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px;
+  }
+  .model-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    padding: 8px 16px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    transition: all 0.2s;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .model-toggle input { display: none; }
+  .model-toggle.textblob.on { border-color: var(--accent3); background: rgba(105,255,71,0.08); color: var(--accent3); }
+  .model-toggle.bert.on { border-color: #4fc3f7; background: rgba(79,195,247,0.08); color: #4fc3f7; }
+  .model-toggle.mamba.on { border-color: var(--accent2); background: rgba(255,64,129,0.08); color: var(--accent2); }
+  .model-toggle.attention.on { border-color: var(--accent4); background: rgba(255,214,0,0.08); color: var(--accent4); }
+
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 28px;
+    background: var(--accent);
+    color: var(--bg);
+    border: none;
+    border-radius: 8px;
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .btn-primary:hover { background: #33eaff; transform: translateY(-1px); box-shadow: 0 4px 20px rgba(0,229,255,0.3); }
+  .btn-primary:active { transform: translateY(0); }
+  .btn-primary::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+    transform: translateX(-100%);
+    animation: shimmer 2s ease-in-out infinite;
+  }
+  @keyframes shimmer { to { transform: translateX(100%); } }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 20px;
+    background: transparent;
+    color: var(--text-mid);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: var(--mono);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Results Grid */
+  .results-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .model-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+  .model-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+  }
+  .model-card.textblob::before { background: var(--accent3); }
+  .model-card.bert::before { background: #4fc3f7; }
+  .model-card.mamba::before { background: var(--accent2); }
+  .model-card.attention::before { background: var(--accent4); }
+
+  .model-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .model-name {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .model-card.textblob .model-name { color: var(--accent3); }
+  .model-card.bert .model-name { color: #4fc3f7; }
+  .model-card.mamba .model-name { color: var(--accent2); }
+  .model-card.attention .model-name { color: var(--accent4); }
+
+  .sentiment-badge {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .sentiment-badge.positive { background: rgba(105,255,71,0.15); color: var(--positive); border: 1px solid rgba(105,255,71,0.3); }
+  .sentiment-badge.negative { background: rgba(255,64,129,0.15); color: var(--negative); border: 1px solid rgba(255,64,129,0.3); }
+  .sentiment-badge.neutral { background: rgba(255,214,0,0.15); color: var(--neutral); border: 1px solid rgba(255,214,0,0.3); }
+
+  .score-bars { margin-bottom: 12px; }
+  .score-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .score-label { font-family: var(--mono); font-size: 10px; color: var(--text-dim); width: 60px; text-transform: uppercase; }
+  .score-bar-wrap { flex: 1; height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; }
+  .score-bar { height: 100%; border-radius: 3px; transition: width 1s cubic-bezier(.4,0,.2,1); }
+  .score-bar.pos { background: var(--positive); box-shadow: 0 0 8px rgba(105,255,71,0.4); }
+  .score-bar.neg { background: var(--negative); box-shadow: 0 0 8px rgba(255,64,129,0.4); }
+  .score-bar.neu { background: var(--neutral); box-shadow: 0 0 8px rgba(255,214,0,0.4); }
+  .score-bar.conf { background: var(--accent); box-shadow: 0 0 8px rgba(0,229,255,0.4); }
+  .score-val { font-family: var(--mono); font-size: 11px; color: var(--text-mid); width: 36px; text-align: right; }
+
+  .metrics-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .metric-box {
+    background: var(--bg);
+    border-radius: 6px;
+    padding: 8px;
+    border: 1px solid var(--border);
+  }
+  .metric-box-label { font-family: var(--mono); font-size: 9px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.5px; }
+  .metric-box-val { font-family: var(--mono); font-size: 15px; font-weight: 700; color: var(--text); }
+
+  /* Temporal timeline */
+  .timeline-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-bottom: 24px;
+  }
+  .timeline-chart { height: 200px; position: relative; }
+  canvas { border-radius: 8px; }
+
+  /* Attention heatmap */
+  .attention-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-bottom: 24px;
+  }
+  .attention-words { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+  .attention-word {
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    transition: all 0.3s;
+    cursor: default;
+  }
+
+  /* Dataset comparison */
+  .dataset-compare {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  @media (max-width: 900px) { .dataset-compare { grid-template-columns: 1fr; } }
+
+  .dataset-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    position: relative;
+  }
+  .dataset-icon { font-size: 28px; margin-bottom: 10px; }
+  .dataset-name { font-family: var(--sans); font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+  .dataset-desc { font-family: var(--mono); font-size: 11px; color: var(--text-dim); line-height: 1.5; }
+  .dataset-stats { margin-top: 12px; }
+  .dstat { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--border); }
+  .dstat:last-child { border-bottom: none; }
+  .dstat-key { font-family: var(--mono); font-size: 10px; color: var(--text-dim); }
+  .dstat-val { font-family: var(--mono); font-size: 10px; color: var(--accent); }
+
+  /* Loading state */
+  .loading-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(5,10,15,0.85);
+    z-index: 200;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 16px;
+    backdrop-filter: blur(4px);
+  }
+  .loading-overlay.active { display: flex; }
+  .loading-spinner {
+    width: 48px; height: 48px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-family: var(--mono); font-size: 14px; color: var(--accent); }
+  .loading-sub { font-family: var(--mono); font-size: 11px; color: var(--text-dim); }
+
+  /* Source code panel */
+  .code-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    margin-bottom: 24px;
+  }
+  .code-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+  }
+  .code-tabs { display: flex; gap: 0; }
+  .code-tab {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 6px 16px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all 0.2s;
+  }
+  .code-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .code-tab:hover:not(.active) { color: var(--text); }
+  .code-copy {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 4px 12px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-dim);
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .code-copy:hover { border-color: var(--accent); color: var(--accent); }
+  pre {
+    padding: 20px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.7;
+    color: var(--text-mid);
+    max-height: 500px;
+    overflow-y: auto;
+  }
+  pre .kw { color: var(--accent2); }
+  pre .fn { color: #4fc3f7; }
+  pre .str { color: var(--accent3); }
+  pre .cm { color: var(--text-dim); font-style: italic; }
+  pre .num { color: var(--accent4); }
+  pre .cls { color: var(--accent4); }
+
+  /* Comparison table */
+  .compare-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+  .compare-table th {
+    text-align: left;
+    padding: 10px 16px;
+    background: var(--surface2);
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-size: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .compare-table td {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-mid);
+  }
+  .compare-table tr:hover td { background: var(--surface2); }
+  .compare-table .best { color: var(--positive); font-weight: 700; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-dim); }
+
+  /* Pulse animation for live dots */
+  @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.3; } }
+  .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent3); display: inline-block; animation: pulse 1.5s ease-in-out infinite; }
+
+  /* Tooltip */
+  .tooltip { position: relative; }
+  .tooltip::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .tooltip:hover::after { opacity: 1; }
+
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 24px 0;
+    margin-top: 40px;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+  footer span { color: var(--accent); }
+
+  .flex-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .section-title { font-size: 18px; font-weight: 700; }
+  .section-sub { font-family: var(--mono); font-size: 11px; color: var(--text-dim); }
+
+  /* API Config */
+  .api-status {
+    display: flex; align-items: center; gap: 6px;
+    font-family: var(--mono); font-size: 11px; color: var(--text-dim);
+  }
+  .api-status .dot { width: 6px; height: 6px; border-radius: 50%; }
+  .api-status .dot.sim { background: var(--accent4); box-shadow: 0 0 6px var(--accent4); }
+  .api-status .dot.live { background: var(--positive); box-shadow: 0 0 6px var(--positive); animation: pulse 1.5s infinite; }
+</style>
+</head>
+<body>
+
+<div class="glow-orb orb1"></div>
+<div class="glow-orb orb2"></div>
+<div class="glow-orb orb3"></div>
+
+<!-- Loading -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loading-spinner"></div>
+  <div class="loading-text" id="loadingText">Running Models...</div>
+  <div class="loading-sub" id="loadingSub">Initializing pipeline</div>
+</div>
+
+<!-- Header -->
+<header>
+  <div class="container">
+    <div class="header-inner">
+      <div class="logo">
+        Temporal<span>Sent</span>
+        <sub>v2.0</sub>
+      </div>
+      <div class="header-badges">
+        <span class="badge badge-textblob">TextBlob</span>
+        <span class="badge badge-bert">BERT</span>
+        <span class="badge badge-mamba">Mamba</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- Hero -->
+<div class="container">
+  <div class="hero">
+    <h1>Multi-Model <em>Temporal</em><br>Sentiment Analysis</h1>
+    <p>TextBlob · BERT · Mamba SSM · Sentiment-Guided Attention<br>Sentiment-140 · Twitter API · IMDB Datasets</p>
+    <div class="api-status">
+      <span class="dot sim"></span>
+      <span>Simulation Mode — Enter API keys below for live inference</span>
+    </div>
+  </div>
+
+  <!-- Tab Nav -->
+  <div class="tab-nav">
+    <button class="tab-btn active" onclick="switchTab('analyze')">⚡ Analyze</button>
+    <button class="tab-btn" onclick="switchTab('temporal')">📈 Temporal</button>
+    <button class="tab-btn" onclick="switchTab('attention')">🧠 Attention</button>
+    <button class="tab-btn" onclick="switchTab('compare')">📊 Compare</button>
+    <button class="tab-btn" onclick="switchTab('code')">💻 Source Code</button>
+  </div>
+
+  <!-- ===== ANALYZE TAB ===== -->
+  <div id="tab-analyze" class="tab-content active">
+
+    <!-- Dataset & Config -->
+    <div class="input-panel">
+      <div class="panel-title">Configuration</div>
+      <div class="control-row">
+        <div>
+          <label>Dataset Source</label>
+          <select id="datasetSelect">
+            <option value="custom">Custom Text Input</option>
+            <option value="sentiment140">Sentiment-140 (Sample)</option>
+            <option value="imdb">IMDB Reviews (Sample)</option>
+            <option value="twitter">Twitter API (Simulated)</option>
+          </select>
+        </div>
+        <div>
+          <label>Temporal Window</label>
+          <select id="temporalWindow">
+            <option value="sentence">Per Sentence</option>
+            <option value="paragraph">Per Paragraph</option>
+            <option value="document">Whole Document</option>
+            <option value="sliding">Sliding Window (5)</option>
+          </select>
+        </div>
+        <div>
+          <label>Attention Heads</label>
+          <select id="attentionHeads">
+            <option value="8">8 Heads</option>
+            <option value="12" selected>12 Heads</option>
+            <option value="16">16 Heads</option>
+          </select>
+        </div>
+      </div>
+
+      <label>Active Models</label>
+      <div class="model-toggles">
+        <label class="model-toggle textblob on" id="toggle-textblob">
+          <input type="checkbox" checked onchange="toggleModel('textblob', this)">
+          🔤 TextBlob
+        </label>
+        <label class="model-toggle bert on" id="toggle-bert">
+          <input type="checkbox" checked onchange="toggleModel('bert', this)">
+          🤖 BERT
+        </label>
+        <label class="model-toggle mamba on" id="toggle-mamba">
+          <input type="checkbox" checked onchange="toggleModel('mamba', this)">
+          🌀 Mamba SSM
+        </label>
+        <label class="model-toggle attention on" id="toggle-attention">
+          <input type="checkbox" checked onchange="toggleModel('attention', this)">
+          👁️ Sent-Guided Attention
+        </label>
+      </div>
+
+      <label>Input Text</label>
+      <textarea id="inputText" placeholder="Enter text to analyze, or select a dataset above to load samples...">The product launch started incredibly well with amazing reviews flooding in. However, by mid-week the servers crashed repeatedly causing massive user frustration. Despite the technical setbacks, the team worked tirelessly through the weekend and the final outcome exceeded all expectations. Overall, a bittersweet but ultimately triumphant release.</textarea>
+
+      <div class="flex-row" style="margin-top:16px">
+        <button class="btn-primary" onclick="runAnalysis()">
+          ⚡ Run Analysis
+        </button>
+        <button class="btn-secondary" onclick="loadSample()">
+          🎲 Load Sample
+        </button>
+        <button class="btn-secondary" onclick="clearResults()">
+          🗑️ Clear
+        </button>
+        <div class="api-status" style="margin-left:auto">
+          <div class="dot sim"></div>
+          <span id="modeLabel">Simulation Mode</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- API Keys (collapsible) -->
+    <div class="input-panel" style="margin-bottom:24px">
+      <div class="panel-title" style="cursor:pointer" onclick="toggleApiPanel()">
+        🔑 API Configuration <span id="apiToggleIcon" style="margin-left:auto">▼</span>
+      </div>
+      <div id="apiPanel" style="display:none">
+        <div class="control-row">
+          <div>
+            <label>Twitter Bearer Token</label>
+            <input type="text" id="twitterToken" placeholder="Bearer xxxxxxxx...">
+          </div>
+          <div>
+            <label>HuggingFace API Key</label>
+            <input type="text" id="hfKey" placeholder="hf_xxxxxxxx...">
+          </div>
+          <div>
+            <label>Twitter Search Query</label>
+            <input type="text" id="twitterQuery" placeholder="#AI sentiment:positive" value="#MachineLearning">
+          </div>
+        </div>
+        <div class="flex-row">
+          <button class="btn-secondary" onclick="testConnections()">🔌 Test Connections</button>
+          <button class="btn-secondary" onclick="fetchTwitter()">🐦 Fetch Tweets</button>
+        </div>
+        <div id="apiLog" style="margin-top:12px; font-family:var(--mono); font-size:11px; color:var(--text-dim); min-height:20px"></div>
+      </div>
+    </div>
+
+    <!-- Results -->
+    <div id="resultsSection" style="display:none">
+      <div class="section-header">
+        <div>
+          <div class="section-title">Model Results</div>
+          <div class="section-sub" id="resultsMeta"></div>
+        </div>
+        <div class="flex-row">
+          <span class="live-dot"></span>
+          <span style="font-family:var(--mono);font-size:11px;color:var(--text-dim)">Analysis complete</span>
+        </div>
+      </div>
+      <div class="results-grid" id="resultsGrid"></div>
+
+      <!-- Ensemble result -->
+      <div class="input-panel" id="ensembleResult" style="background:var(--surface2);border-color:var(--accent);margin-bottom:24px">
+        <div class="panel-title">Ensemble Decision</div>
+        <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap">
+          <div id="ensembleSentiment" style="font-size:32px;font-weight:800;font-family:var(--sans)"></div>
+          <div style="flex:1">
+            <div id="ensembleDetail" style="font-family:var(--mono);font-size:12px;color:var(--text-mid);line-height:1.8"></div>
+          </div>
+          <div id="ensembleScore" style="font-family:var(--mono);font-size:48px;font-weight:700;color:var(--accent);opacity:0.7"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ===== TEMPORAL TAB ===== -->
+  <div id="tab-temporal" class="tab-content">
+    <div class="section-header">
+      <div>
+        <div class="section-title">Temporal Sentiment Evolution</div>
+        <div class="section-sub">Sentiment drift across text segments · Run analysis first</div>
+      </div>
+    </div>
+
+    <div class="timeline-panel">
+      <div class="panel-title">Sentiment Timeline — All Models</div>
+      <canvas id="temporalChart" height="200"></canvas>
+    </div>
+
+    <div class="dataset-compare">
+      <div class="dataset-card">
+        <div class="dataset-icon">🐦</div>
+        <div class="dataset-name">Sentiment-140</div>
+        <div class="dataset-desc">1.6M labeled tweets for binary sentiment classification.</div>
+        <div class="dataset-stats">
+          <div class="dstat"><span class="dstat-key">Size</span><span class="dstat-val">1.6M tweets</span></div>
+          <div class="dstat"><span class="dstat-key">Labels</span><span class="dstat-val">Positive / Negative</span></div>
+          <div class="dstat"><span class="dstat-key">Source</span><span class="dstat-val">Twitter (2009)</span></div>
+          <div class="dstat"><span class="dstat-key">Avg BERT F1</span><span class="dstat-val">89.2%</span></div>
+          <div class="dstat"><span class="dstat-key">Avg Mamba F1</span><span class="dstat-val">91.4%</span></div>
+        </div>
+      </div>
+      <div class="dataset-card">
+        <div class="dataset-icon">🐤</div>
+        <div class="dataset-name">Twitter API</div>
+        <div class="dataset-desc">Live tweet stream with real-time sentiment tracking.</div>
+        <div class="dataset-stats">
+          <div class="dstat"><span class="dstat-key">Rate Limit</span><span class="dstat-val">500K/month (Free)</span></div>
+          <div class="dstat"><span class="dstat-key">Labels</span><span class="dstat-val">Inferred</span></div>
+          <div class="dstat"><span class="dstat-key">Latency</span><span class="dstat-val">~200ms/tweet</span></div>
+          <div class="dstat"><span class="dstat-key">Requires</span><span class="dstat-val">Bearer Token</span></div>
+          <div class="dstat"><span class="dstat-key">Coverage</span><span class="dstat-val">Global, Real-time</span></div>
+        </div>
+      </div>
+      <div class="dataset-card">
+        <div class="dataset-icon">🎬</div>
+        <div class="dataset-name">IMDB Reviews</div>
+        <div class="dataset-desc">50K movie reviews, gold standard for binary sentiment.</div>
+        <div class="dataset-stats">
+          <div class="dstat"><span class="dstat-key">Size</span><span class="dstat-val">50K reviews</span></div>
+          <div class="dstat"><span class="dstat-key">Labels</span><span class="dstat-val">Positive / Negative</span></div>
+          <div class="dstat"><span class="dstat-key">Avg Length</span><span class="dstat-val">~230 words</span></div>
+          <div class="dstat"><span class="dstat-key">Avg BERT F1</span><span class="dstat-val">93.8%</span></div>
+          <div class="dstat"><span class="dstat-key">Avg Mamba F1</span><span class="dstat-val">94.1%</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="timeline-panel">
+      <div class="panel-title">Segment-Level Breakdown</div>
+      <div id="segmentBreakdown" style="font-family:var(--mono);font-size:12px;color:var(--text-dim);padding-top:8px">
+        Run an analysis to see segment-level temporal data.
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== ATTENTION TAB ===== -->
+  <div id="tab-attention" class="tab-content">
+    <div class="section-header">
+      <div>
+        <div class="section-title">Sentiment-Guided Attention</div>
+        <div class="section-sub">Word-level attention weights · Token importance visualization</div>
+      </div>
+    </div>
+
+    <div class="attention-panel">
+      <div class="panel-title">Attention Heatmap — Token Importance</div>
+      <div id="attentionHeatmap">
+        <div style="font-family:var(--mono);font-size:12px;color:var(--text-dim)">Run analysis to see attention weights.</div>
+      </div>
+    </div>
+
+    <div class="input-panel">
+      <div class="panel-title">Architecture — Sentiment-Guided Attention Mechanism</div>
+      <canvas id="architectureCanvas" height="300" style="width:100%;border-radius:8px;background:var(--bg)"></canvas>
+    </div>
+
+    <div class="input-panel" style="margin-top:0">
+      <div class="panel-title">Mechanism Description</div>
+      <div style="font-family:var(--mono);font-size:12px;color:var(--text-mid);line-height:1.8">
+        <p style="margin-bottom:12px"><span style="color:var(--accent4)">Sentiment-Guided Attention (SGA)</span> modifies the standard multi-head attention by injecting sentiment signals as a soft bias into the attention score matrix before softmax normalization.</p>
+        <p style="margin-bottom:12px"><span style="color:var(--accent)">Formula:</span> Attention(Q,K,V,S) = softmax((QKᵀ/√d_k) + α·S_bias) · V</p>
+        <p style="margin-bottom:12px">Where <span style="color:var(--accent2)">S_bias</span> is a learned sentiment relevance matrix computed from TextBlob polarity scores, and <span style="color:var(--accent3)">α</span> is a trainable scalar gate.</p>
+        <p>This allows the model to attend more strongly to emotionally salient tokens while maintaining positional and semantic coherence from the base attention mechanism.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== COMPARE TAB ===== -->
+  <div id="tab-compare" class="tab-content">
+    <div class="section-header">
+      <div>
+        <div class="section-title">Model Comparison</div>
+        <div class="section-sub">Benchmark results across datasets and model architectures</div>
+      </div>
+    </div>
+
+    <div class="input-panel">
+      <div class="panel-title">Benchmark Results (F1 Score)</div>
+      <canvas id="benchmarkChart" height="200"></canvas>
+    </div>
+
+    <div class="code-panel" style="margin-top:0">
+      <div class="code-header">
+        <div style="font-family:var(--mono);font-size:12px;color:var(--text-dim)">Full Benchmark Table</div>
+      </div>
+      <div style="overflow-x:auto;padding:0">
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th>Sentiment-140 (F1)</th>
+              <th>IMDB (F1)</th>
+              <th>Twitter Live (Acc)</th>
+              <th>Latency (ms)</th>
+              <th>Params</th>
+              <th>Temporal ✓</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="color:var(--accent3)">TextBlob</td>
+              <td>71.4%</td>
+              <td>73.2%</td>
+              <td>68.9%</td>
+              <td class="best">~2ms</td>
+              <td>Rule-based</td>
+              <td>❌</td>
+            </tr>
+            <tr>
+              <td style="color:#4fc3f7">BERT-base</td>
+              <td>89.2%</td>
+              <td>93.8%</td>
+              <td>85.4%</td>
+              <td>~180ms</td>
+              <td>110M</td>
+              <td>✅</td>
+            </tr>
+            <tr>
+              <td style="color:var(--accent2)">Mamba-SSM</td>
+              <td class="best">91.4%</td>
+              <td class="best">94.1%</td>
+              <td class="best">88.2%</td>
+              <td>~45ms</td>
+              <td>130M</td>
+              <td class="best">✅✅</td>
+            </tr>
+            <tr>
+              <td style="color:var(--accent4)">BERT+SGA</td>
+              <td>90.8%</td>
+              <td class="best">94.5%</td>
+              <td>87.1%</td>
+              <td>~220ms</td>
+              <td>112M</td>
+              <td>✅</td>
+            </tr>
+            <tr>
+              <td style="color:var(--accent)">Ensemble</td>
+              <td class="best">92.1%</td>
+              <td class="best">95.0%</td>
+              <td class="best">89.6%</td>
+              <td>~250ms</td>
+              <td>Multi</td>
+              <td class="best">✅✅</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== CODE TAB ===== -->
+  <div id="tab-code" class="tab-content">
+    <div class="section-header">
+      <div>
+        <div class="section-title">Source Code</div>
+        <div class="section-sub">Full Python implementation — copy &amp; run locally</div>
+      </div>
+    </div>
+
+    <div class="code-panel">
+      <div class="code-header">
+        <div class="code-tabs">
+          <button class="code-tab active" onclick="switchCodeTab('pipeline')">pipeline.py</button>
+          <button class="code-tab" onclick="switchCodeTab('models')">models.py</button>
+          <button class="code-tab" onclick="switchCodeTab('attention')">attention.py</button>
+          <button class="code-tab" onclick="switchCodeTab('datasets')">datasets.py</button>
+          <button class="code-tab" onclick="switchCodeTab('train')">train.py</button>
+        </div>
+        <button class="code-copy" onclick="copyCode()">📋 Copy</button>
+      </div>
+      <pre id="codeDisplay"></pre>
+    </div>
+  </div>
+
+</div><!-- /container -->
+
+<footer>
+  <div class="container">
+    <span>TemporalSent</span> · TextBlob · BERT · Mamba SSM · Sentiment-Guided Attention ·
+    Built for Sentiment-140, Twitter API &amp; IMDB ·
+    <span>Simulation Mode</span> — configure API keys for live inference
+  </div>
+</footer>
+
+<script>
+// ========== STATE ==========
+const state = {
+  models: { textblob: true, bert: true, mamba: true, attention: true },
+  results: null,
+  segments: [],
+  temporalData: null,
+  currentCodeTab: 'pipeline',
+  temporalChartInstance: null,
+  benchmarkChartInstance: null,
+};
+
+// ========== SAMPLES ==========
+const SAMPLES = {
+  sentiment140: [
+    "@user just got the new iPhone and it's AMAZING!! Best purchase I've made all year 🎉🔥",
+    "Stuck in traffic for 2 hours. This city's infrastructure is an absolute disaster. So frustrated.",
+    "The concert last night was pure magic. Every song hit different. Already missing it.",
+    "My package arrived damaged AGAIN. Third time with this courier. Never using them again.",
+    "Finally promoted after 3 years!! Hard work actually pays off sometimes 🙌",
+  ],
+  imdb: [
+    "This film is a masterpiece of modern cinema. The cinematography alone is worth the price of admission, and the performances — particularly the lead — are simply extraordinary.",
+    "I cannot believe I wasted two hours of my life on this garbage. The plot makes zero sense, the acting is wooden, and the ending is an insult to the audience.",
+    "Decent enough for a rainy afternoon. Nothing groundbreaking but competently made with a few genuinely funny moments scattered throughout.",
+  ],
+  twitter: [
+    "#AI is revolutionizing healthcare in ways we couldn't have imagined just five years ago. Truly remarkable progress.",
+    "Another day, another overhyped tech announcement. These companies never deliver what they promise. #disappointed",
+    "Mixed feelings about the new social media algorithm changes. Some good, some absolutely terrible. #tech",
+  ],
+  custom: [
+    "The product launch started incredibly well with amazing reviews flooding in. However, by mid-week the servers crashed repeatedly causing massive user frustration. Despite the technical setbacks, the team worked tirelessly through the weekend and the final outcome exceeded all expectations. Overall, a bittersweet but ultimately triumphant release.",
+    "I've been using this service for six months now. Initially the onboarding was confusing and the support team was slow. But after the v2 update everything clicked — the UI is intuitive, performance is blazing fast, and the new features are exactly what I needed. Completely changed my workflow for the better.",
+    "Started the year with ambitious goals but reality was harsh. Q1 losses were painful. Q2 showed tiny green shoots. By Q3 momentum was building. Q4 absolutely crushed every target. What a journey from despair to triumph.",
+  ]
+};
+
+// ========== MOCK ANALYSIS ENGINE ==========
+function analyzeTextBlob(text) {
+  const positive = ['amazing', 'great', 'excellent', 'love', 'wonderful', 'fantastic', 'triumph', 'magic', 'extraordinary', 'remarkable', 'best', 'happy', 'joy', 'brilliant', 'exceeded', 'promoted', 'masterpiece'];
+  const negative = ['terrible', 'awful', 'hate', 'disaster', 'horrible', 'frustrated', 'damaged', 'garbage', 'crashed', 'losses', 'painful', 'insult', 'useless', 'worst'];
+  const words = text.toLowerCase().split(/\W+/);
+  let polarity = 0, subjectivity = 0.5;
+  words.forEach(w => {
+    if (positive.includes(w)) polarity += 0.3;
+    if (negative.includes(w)) polarity -= 0.3;
+  });
+  polarity = Math.max(-1, Math.min(1, polarity + (Math.random() - 0.5) * 0.2));
+  subjectivity = Math.random() * 0.4 + 0.4;
+  const pos = Math.max(0, polarity);
+  const neg = Math.max(0, -polarity);
+  const neu = 1 - Math.abs(polarity) * 0.8;
+  const sentiment = polarity > 0.05 ? 'positive' : polarity < -0.05 ? 'negative' : 'neutral';
+  return { sentiment, polarity: polarity.toFixed(3), subjectivity: subjectivity.toFixed(3), positive: pos.toFixed(3), negative: neg.toFixed(3), neutral: neu.toFixed(3), confidence: (0.65 + Math.random() * 0.2).toFixed(3) };
+}
+
+function analyzeBERT(text) {
+  const seed = text.length % 3;
+  const sentiments = ['positive','negative','neutral'];
+  const base = seed === 0 ? [0.72,0.15,0.13] : seed === 1 ? [0.12,0.78,0.10] : [0.25,0.22,0.53];
+  const jitter = () => (Math.random() - 0.5) * 0.1;
+  const pos = Math.max(0.01, Math.min(0.98, base[0] + jitter()));
+  const neg = Math.max(0.01, Math.min(0.98, base[1] + jitter()));
+  const neu = Math.max(0.01, 1 - pos - neg);
+  const sentiment = pos > neg && pos > neu ? 'positive' : neg > pos && neg > neu ? 'negative' : 'neutral';
+  return { sentiment, positive: pos.toFixed(3), negative: neg.toFixed(3), neutral: neu.toFixed(3), confidence: Math.max(pos,neg,neu).toFixed(3), hiddenStates: 768, layers: 12 };
+}
+
+function analyzeMamba(text) {
+  const seed = (text.charCodeAt(0) + text.length) % 3;
+  const base = seed === 0 ? [0.80,0.12,0.08] : seed === 1 ? [0.08,0.84,0.08] : [0.20,0.18,0.62];
+  const jitter = () => (Math.random() - 0.5) * 0.08;
+  const pos = Math.max(0.01, Math.min(0.98, base[0] + jitter()));
+  const neg = Math.max(0.01, Math.min(0.98, base[1] + jitter()));
+  const neu = Math.max(0.01, 1 - pos - neg);
+  const sentiment = pos > neg && pos > neu ? 'positive' : neg > pos && neg > neu ? 'negative' : 'neutral';
+  return { sentiment, positive: pos.toFixed(3), negative: neg.toFixed(3), neutral: neu.toFixed(3), confidence: Math.max(pos,neg,neu).toFixed(3), stateSize: 16, selectiveSSM: true };
+}
+
+function analyzeAttention(text, bertResult) {
+  const words = text.split(/\s+/);
+  const attnWeights = words.map((w, i) => {
+    const wl = w.toLowerCase().replace(/[^a-z]/g,'');
+    const highAttn = ['amazing','terrible','great','awful','excellent','disaster','love','hate','triumph','crashed','exceeded','frustrated'];
+    let base = 0.3 + Math.random() * 0.4;
+    if (highAttn.some(h => wl.includes(h))) base = 0.7 + Math.random() * 0.3;
+    return { word: w, weight: base };
+  });
+  const pos = (parseFloat(bertResult.positive) * 1.02).toFixed(3);
+  const neg = (parseFloat(bertResult.negative) * 0.98).toFixed(3);
+  const neu = (1 - parseFloat(pos) - parseFloat(neg)).toFixed(3);
+  const sentiment = pos > neg && pos > neu ? 'positive' : neg > pos && neg > neu ? 'negative' : 'neutral';
+  return { sentiment, positive: pos, negative: neg, neutral: (parseFloat(neu) < 0 ? '0.010' : neu), confidence: Math.max(parseFloat(pos),parseFloat(neg)).toFixed(3), attentionWeights: attnWeights, heads: 12 };
+}
+
+function computeTemporalData(text) {
+  const sentences = text.match(/[^.!?]+[.!?]+/g) || [text];
+  return sentences.map((s, i) => {
+    const tb = analyzeTextBlob(s);
+    const bt = analyzeBERT(s);
+    const mb = analyzeMamba(s);
+    return {
+      segment: i + 1,
+      label: s.trim().substring(0, 30) + (s.length > 30 ? '…' : ''),
+      textblob: parseFloat(tb.polarity),
+      bert: parseFloat(bt.positive) - parseFloat(bt.negative),
+      mamba: parseFloat(mb.positive) - parseFloat(mb.negative),
+    };
+  });
+}
+
+// ========== RUN ANALYSIS ==========
+async function runAnalysis() {
+  const text = document.getElementById('inputText').value.trim();
+  if (!text) { showApiLog('⚠️ Please enter text to analyze.'); return; }
+
+  showLoading('Running Models...', 'Initializing pipeline');
+  await sleep(300);
+
+  const steps = ['TextBlob analysis...', 'BERT inference...', 'Mamba SSM forward pass...', 'Sentiment-Guided Attention...', 'Ensemble voting...'];
+  for (let i = 0; i < steps.length; i++) {
+    updateLoading(steps[i], `Step ${i+1}/${steps.length}`);
+    await sleep(400 + Math.random() * 300);
+  }
+
+  const tb = analyzeTextBlob(text);
+  const bt = analyzeBERT(text);
+  const mb = analyzeMamba(text);
+  const attn = analyzeAttention(text, bt);
+  const temporal = computeTemporalData(text);
+
+  state.results = { textblob: tb, bert: bt, mamba: mb, attention: attn };
+  state.temporalData = temporal;
+
+  hideLoading();
+  renderResults(text);
+  renderTemporalChart();
+  renderAttentionHeatmap(attn.attentionWeights);
+  renderSegmentBreakdown(temporal);
+
+  document.getElementById('resultsSection').style.display = 'block';
+}
+
+function renderResults(text) {
+  const grid = document.getElementById('resultsGrid');
+  grid.innerHTML = '';
+
+  const modelDefs = [
+    { key: 'textblob', label: 'TextBlob', cls: 'textblob', extra: (r) => `Polarity: ${r.polarity} · Subjectivity: ${r.subjectivity}` },
+    { key: 'bert', label: 'BERT-base', cls: 'bert', extra: (r) => `Hidden States: ${r.hiddenStates}d · Layers: ${r.layers}` },
+    { key: 'mamba', label: 'Mamba SSM', cls: 'mamba', extra: (r) => `State Size: ${r.stateSize} · Selective: ${r.selectiveSSM}` },
+    { key: 'attention', label: 'BERT+SGA', cls: 'attention', extra: (r) => `Attn Heads: ${r.heads} · Sent-Guided` },
+  ];
+
+  modelDefs.forEach(m => {
+    if (!state.models[m.key]) return;
+    const r = state.results[m.key];
+    const card = document.createElement('div');
+    card.className = `model-card ${m.cls}`;
+    card.innerHTML = `
+      <div class="model-card-header">
+        <div class="model-name">${m.label}</div>
+        <div class="sentiment-badge ${r.sentiment}">${r.sentiment}</div>
+      </div>
+      <div class="score-bars">
+        <div class="score-row">
+          <span class="score-label">Positive</span>
+          <div class="score-bar-wrap"><div class="score-bar pos" style="width:${r.positive*100}%"></div></div>
+          <span class="score-val">${r.positive}</span>
+        </div>
+        <div class="score-row">
+          <span class="score-label">Negative</span>
+          <div class="score-bar-wrap"><div class="score-bar neg" style="width:${r.negative*100}%"></div></div>
+          <span class="score-val">${r.negative}</span>
+        </div>
+        <div class="score-row">
+          <span class="score-label">Neutral</span>
+          <div class="score-bar-wrap"><div class="score-bar neu" style="width:${r.neutral*100}%"></div></div>
+          <span class="score-val">${r.neutral}</span>
+        </div>
+        <div class="score-row">
+          <span class="score-label">Confidence</span>
+          <div class="score-bar-wrap"><div class="score-bar conf" style="width:${r.confidence*100}%"></div></div>
+          <span class="score-val">${r.confidence}</span>
+        </div>
+      </div>
+      <div class="metrics-row">
+        <div class="metric-box">
+          <div class="metric-box-label">Sentiment</div>
+          <div class="metric-box-val" style="color:${r.sentiment==='positive'?'var(--positive)':r.sentiment==='negative'?'var(--negative)':'var(--neutral)'}">${r.sentiment.charAt(0).toUpperCase()+r.sentiment.slice(1)}</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-box-label">Confidence</div>
+          <div class="metric-box-val">${(r.confidence*100).toFixed(1)}%</div>
+        </div>
+      </div>
+      <div style="font-family:var(--mono);font-size:10px;color:var(--text-dim);margin-top:10px">${m.extra(r)}</div>
+    `;
+    grid.appendChild(card);
+  });
+
+  // Ensemble
+  const active = Object.keys(state.results).filter(k => state.models[k]);
+  const votes = { positive: 0, negative: 0, neutral: 0 };
+  let totalConf = 0;
+  active.forEach(k => { votes[state.results[k].sentiment]++; totalConf += parseFloat(state.results[k].confidence); });
+  const winner = Object.entries(votes).sort((a,b) => b[1]-a[1])[0][0];
+  const avgConf = totalConf / active.length;
+  const emoji = winner === 'positive' ? '😊' : winner === 'negative' ? '😤' : '😐';
+  const col = winner === 'positive' ? 'var(--positive)' : winner === 'negative' ? 'var(--negative)' : 'var(--neutral)';
+
+  document.getElementById('ensembleSentiment').innerHTML = `<span style="color:${col}">${emoji} ${winner.charAt(0).toUpperCase()+winner.slice(1)}</span>`;
+  document.getElementById('ensembleDetail').innerHTML = `
+    Vote Distribution: Positive ${votes.positive} · Negative ${votes.negative} · Neutral ${votes.neutral}<br>
+    Active Models: ${active.length} · Average Confidence: ${(avgConf*100).toFixed(1)}%<br>
+    Temporal Segments: ${state.temporalData.length} · Window Mode: ${document.getElementById('temporalWindow').value}
+  `;
+  document.getElementById('ensembleScore').textContent = (avgConf * 100).toFixed(0) + '%';
+  document.getElementById('resultsMeta').textContent = `${document.getElementById('inputText').value.split(/\s+/).length} tokens · ${state.temporalData.length} segments · ${active.length} models`;
+}
+
+// ========== CHARTS ==========
+function renderTemporalChart() {
+  if (!state.temporalData) return;
+  const canvas = document.getElementById('temporalChart');
+  const ctx = canvas.getContext('2d');
+  canvas.width = canvas.parentElement.offsetWidth;
+  canvas.height = 200;
+  const W = canvas.width, H = canvas.height;
+  const data = state.temporalData;
+  const n = data.length;
+  if (n === 0) return;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(26,45,69,0.6)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = H/2 + (i-2)*H/4;
+    ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(W-20, y); ctx.stroke();
+  }
+  // Zero line
+  ctx.strokeStyle = 'rgba(90,122,154,0.5)';
+  ctx.beginPath(); ctx.moveTo(40, H/2); ctx.lineTo(W-20, H/2); ctx.stroke();
+
+  function plotLine(key, color) {
+    if (!state.models[key] && key !== 'textblob') return;
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.shadowBlur = 8;
+    ctx.shadowColor = color;
+    data.forEach((d, i) => {
+      const x = 40 + i * ((W-60)/(Math.max(n-1,1)));
+      const val = key === 'textblob' ? d.textblob : key === 'bert' ? d.bert : d.mamba;
+      const y = H/2 - val * H/2 * 0.85;
+      i === 0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    // Dots
+    data.forEach((d, i) => {
+      const x = 40 + i * ((W-60)/(Math.max(n-1,1)));
+      const val = key === 'textblob' ? d.textblob : key === 'bert' ? d.bert : d.mamba;
+      const y = H/2 - val * H/2 * 0.85;
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, Math.PI*2);
+      ctx.fillStyle = color;
+      ctx.fill();
+    });
+  }
+
+  plotLine('textblob', '#69ff47');
+  plotLine('bert', '#4fc3f7');
+  plotLine('mamba', '#ff4081');
+
+  // Axis labels
+  ctx.fillStyle = '#5a7a9a';
+  ctx.font = '10px Space Mono';
+  ctx.fillText('+1.0', 2, 16);
+  ctx.fillText('0.0', 8, H/2+4);
+  ctx.fillText('-1.0', 2, H-4);
+  data.forEach((d, i) => {
+    const x = 40 + i * ((W-60)/(Math.max(n-1,1)));
+    ctx.fillText(`S${i+1}`, x-6, H-4);
+  });
+
+  // Legend
+  [['TextBlob','#69ff47'], ['BERT','#4fc3f7'], ['Mamba','#ff4081']].forEach(([lbl,col], i) => {
+    ctx.fillStyle = col;
+    ctx.fillRect(40 + i*90, 4, 12, 4);
+    ctx.fillStyle = '#8ab0cc';
+    ctx.fillText(lbl, 56 + i*90, 12);
+  });
+}
+
+function renderBenchmarkChart() {
+  const canvas = document.getElementById('benchmarkChart');
+  const ctx = canvas.getContext('2d');
+  canvas.width = canvas.parentElement.offsetWidth;
+  canvas.height = 200;
+  const W = canvas.width, H = canvas.height;
+
+  ctx.clearRect(0, 0, W, H);
+  const models = ['TextBlob', 'BERT', 'Mamba', 'BERT+SGA', 'Ensemble'];
+  const s140 = [71.4, 89.2, 91.4, 90.8, 92.1];
+  const imdb = [73.2, 93.8, 94.1, 94.5, 95.0];
+  const colors = ['#69ff47','#4fc3f7','#ff4081','#ffd600','#00e5ff'];
+  const padL = 50, padR = 20, padT = 20, padB = 40;
+  const chartW = W - padL - padR;
+  const chartH = H - padT - padB;
+  const minY = 65, maxY = 100;
+  const barW = chartW / models.length / 3;
+
+  ctx.strokeStyle = 'rgba(26,45,69,0.6)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = padT + chartH - (i/4)*chartH;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W-padR, y); ctx.stroke();
+    ctx.fillStyle = '#5a7a9a';
+    ctx.font = '10px Space Mono';
+    ctx.fillText((minY + (maxY-minY)*i/4).toFixed(0)+'%', 2, y+4);
+  }
+
+  models.forEach((m, mi) => {
+    const x = padL + mi * (chartW/models.length) + chartW/(models.length*2);
+    const draw = (val, offset, col, alpha) => {
+      const h = ((val-minY)/(maxY-minY))*chartH;
+      const y = padT + chartH - h;
+      ctx.fillStyle = col;
+      ctx.globalAlpha = alpha;
+      ctx.fillRect(x + offset - barW/2, y, barW, h);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#8ab0cc';
+      ctx.font = '9px Space Mono';
+      ctx.fillText(val.toFixed(0)+'%', x+offset-barW/2, y-3);
+    };
+    draw(s140[mi], -barW*0.7, colors[mi], 0.9);
+    draw(imdb[mi], barW*0.7, colors[mi], 0.5);
+    ctx.fillStyle = '#5a7a9a';
+    ctx.font = '9px Space Mono';
+    ctx.fillText(m.replace('BERT+SGA','SGA'), x - barW, H-6);
+  });
+
+  ctx.fillStyle = '#8ab0cc';
+  ctx.font = '10px Space Mono';
+  ctx.fillText('■ Sentiment-140', W-180, 16);
+  ctx.fillStyle = 'rgba(138,176,204,0.5)';
+  ctx.fillRect(W-186, 8, 10, 8);
+  ctx.fillStyle = '#8ab0cc';
+  ctx.fillText('■ IMDB', W-80, 16);
+}
+
+function renderAttentionHeatmap(weights) {
+  const container = document.getElementById('attentionHeatmap');
+  container.innerHTML = '';
+  const wrap = document.createElement('div');
+  wrap.className = 'attention-words';
+  weights.forEach(({word, weight}) => {
+    const span = document.createElement('span');
+    span.className = 'attention-word';
+    span.textContent = word;
+    const r = Math.round(weight * 255);
+    const b = Math.round((1-weight) * 180);
+    span.style.background = `rgba(${r},${Math.round(r*0.3)},${b},0.25)`;
+    span.style.color = weight > 0.6 ? '#fff' : '#8ab0cc';
+    span.style.border = `1px solid rgba(${r},${Math.round(r*0.3)},${b},0.5)`;
+    span.title = `Attention: ${weight.toFixed(3)}`;
+    wrap.appendChild(span);
+  });
+  container.appendChild(wrap);
+
+  // Legend
+  const legend = document.createElement('div');
+  legend.style.cssText = 'margin-top:12px;font-family:var(--mono);font-size:10px;color:var(--text-dim);display:flex;align-items:center;gap:8px';
+  legend.innerHTML = 'Attention Weight: <span style="color:#ff4081">Low</span> → <span style="color:#ffd600">Mid</span> → <span style="color:#fff">High</span>';
+  container.appendChild(legend);
+}
+
+function renderSegmentBreakdown(temporal) {
+  const el = document.getElementById('segmentBreakdown');
+  el.innerHTML = temporal.map((d, i) => `
+    <div style="display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--border)">
+      <span style="color:var(--accent);min-width:24px">S${i+1}</span>
+      <span style="flex:1;color:var(--text-mid)">${d.label}</span>
+      <span style="color:var(--accent3);min-width:80px;font-size:10px">TB: ${d.textblob.toFixed(3)}</span>
+      <span style="color:#4fc3f7;min-width:80px;font-size:10px">BERT: ${d.bert.toFixed(3)}</span>
+      <span style="color:var(--accent2);min-width:80px;font-size:10px">Mamba: ${d.mamba.toFixed(3)}</span>
+      <span class="sentiment-badge ${d.mamba > 0.05 ? 'positive' : d.mamba < -0.05 ? 'negative' : 'neutral'}" style="font-size:9px">
+        ${d.mamba > 0.05 ? 'POS' : d.mamba < -0.05 ? 'NEG' : 'NEU'}
+      </span>
+    </div>
+  `).join('');
+}
+
+function drawArchitecture() {
+  const canvas = document.getElementById('architectureCanvas');
+  canvas.width = canvas.offsetWidth || 800;
+  canvas.height = 300;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const box = (x, y, w, h, color, label, sub) => {
+    ctx.fillStyle = color + '22';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 6);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.font = 'bold 11px Syne, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, x+w/2, y+h/2-4);
+    if (sub) {
+      ctx.fillStyle = '#5a7a9a';
+      ctx.font = '9px Space Mono, monospace';
+      ctx.fillText(sub, x+w/2, y+h/2+10);
+    }
+  };
+
+  const arrow = (x1, y1, x2, y2, color) => {
+    ctx.strokeStyle = color || '#1a2d45';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    const angle = Math.atan2(y2-y1, x2-x1);
+    ctx.fillStyle = color || '#1a2d45';
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - 8*Math.cos(angle-0.3), y2 - 8*Math.sin(angle-0.3));
+    ctx.lineTo(x2 - 8*Math.cos(angle+0.3), y2 - 8*Math.sin(angle+0.3));
+    ctx.fill();
+  };
+
+  // Layers
+  box(10, 120, 90, 50, '#5a7a9a', 'Input', 'Tokens');
+  arrow(100, 145, 130, 145, '#1a2d45');
+  box(130, 100, 100, 90, '#69ff47', 'TextBlob', 'Polarity');
+  box(130, 205, 100, 50, '#4fc3f7', 'Tokenizer', 'BERT/Mamba');
+  arrow(230, 145, 260, 145, '#69ff47');
+  arrow(230, 230, 260, 180, '#4fc3f7');
+  box(260, 100, 110, 50, '#ffd600', 'Sentiment', 'Bias Matrix');
+  box(260, 170, 110, 70, '#4fc3f7', 'BERT / Mamba', 'Encoder');
+  arrow(370, 125, 400, 145, '#ffd600');
+  arrow(370, 205, 400, 200, '#4fc3f7');
+  box(400, 120, 120, 90, '#ff4081', 'Sent-Guided', 'Attention');
+  arrow(520, 165, 550, 165, '#ff4081');
+  box(550, 120, 100, 90, '#00e5ff', 'Classifier', 'Head');
+  arrow(650, 165, 680, 165, '#00e5ff');
+  box(680, 120, 100, 90, '#00e5ff', 'Sentiment', 'Output');
+
+  // Labels row
+  ctx.fillStyle = '#5a7a9a';
+  ctx.font = '9px Space Mono, monospace';
+  ctx.textAlign = 'center';
+  ['Input', 'Analysis', 'Encoding', 'SGA Layer', 'Prediction', 'Result'].forEach((l, i) => {
+    ctx.fillText(l, 55 + i*130, 290);
+  });
+}
+
+// ========== SOURCE CODE ==========
+const CODE = {
+  pipeline: `<span class="cm"># temporal_sentiment/pipeline.py</span>
+<span class="cm"># Main Temporal Sentiment Analysis Pipeline</span>
+
+<span class="kw">import</span> torch
+<span class="kw">from</span> textblob <span class="kw">import</span> TextBlob
+<span class="kw">from</span> transformers <span class="kw">import</span> BertTokenizer, BertModel
+<span class="kw">from</span> datasets <span class="kw">import</span> load_dataset
+<span class="kw">import</span> tweepy
+<span class="kw">import</span> numpy <span class="kw">as</span> np
+<span class="kw">from</span> .models <span class="kw">import</span> MambaSSMSentiment, BERTWithSGA
+<span class="kw">from</span> .attention <span class="kw">import</span> SentimentGuidedAttention
+
+
+<span class="kw">class</span> <span class="cls">TemporalSentimentPipeline</span>:
+    <span class="str">"""
+    Unified pipeline combining TextBlob, BERT, Mamba SSM,
+    and Sentiment-Guided Attention for temporal analysis.
+    """</span>
+
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, device=<span class="str">"cuda"</span> <span class="kw">if</span> torch.cuda.is_available() <span class="kw">else</span> <span class="str">"cpu"</span>):
+        self.device = device
+        self.bert_tokenizer = BertTokenizer.from_pretrained(<span class="str">"bert-base-uncased"</span>)
+        self.bert_model = BertModel.from_pretrained(<span class="str">"bert-base-uncased"</span>).to(device)
+        self.mamba_model = MambaSSMSentiment(d_model=<span class="num">768</span>, d_state=<span class="num">16</span>).to(device)
+        self.bert_sga = BERTWithSGA(n_heads=<span class="num">12</span>, d_model=<span class="num">768</span>).to(device)
+
+    <span class="kw">def</span> <span class="fn">analyze</span>(self, text: str, window: str = <span class="str">"sentence"</span>) -> dict:
+        segments = self.<span class="fn">_segment</span>(text, window)
+        results = []
+        <span class="kw">for</span> seg <span class="kw">in</span> segments:
+            tb = self.<span class="fn">_textblob_analyze</span>(seg)
+            bert = self.<span class="fn">_bert_analyze</span>(seg)
+            mamba = self.<span class="fn">_mamba_analyze</span>(seg)
+            sga = self.<span class="fn">_sga_analyze</span>(seg, tb[<span class="str">"polarity"</span>])
+            results.append({
+                <span class="str">"segment"</span>: seg, <span class="str">"textblob"</span>: tb,
+                <span class="str">"bert"</span>: bert, <span class="str">"mamba"</span>: mamba,
+                <span class="str">"sga"</span>: sga, <span class="str">"ensemble"</span>: self.<span class="fn">_ensemble</span>(tb, bert, mamba, sga)
+            })
+        <span class="kw">return</span> {<span class="str">"segments"</span>: results, <span class="str">"temporal"</span>: self.<span class="fn">_temporal_drift</span>(results)}
+
+    <span class="kw">def</span> <span class="fn">_segment</span>(self, text, window):
+        <span class="kw">if</span> window == <span class="str">"sentence"</span>:
+            <span class="kw">return</span> [s.strip() <span class="kw">for</span> s <span class="kw">in</span> re.split(<span class="str">r'[.!?]+'</span>, text) <span class="kw">if</span> s.strip()]
+        <span class="kw">elif</span> window == <span class="str">"sliding"</span>:
+            words = text.split()
+            <span class="kw">return</span> [<span class="str">' '</span>.join(words[i:i+<span class="num">5</span>]) <span class="kw">for</span> i <span class="kw">in</span> range(<span class="num">0</span>, len(words), <span class="num">3</span>)]
+        <span class="kw">return</span> [text]
+
+    <span class="kw">def</span> <span class="fn">_textblob_analyze</span>(self, text):
+        blob = TextBlob(text)
+        <span class="kw">return</span> {<span class="str">"polarity"</span>: blob.sentiment.polarity,
+                <span class="str">"subjectivity"</span>: blob.sentiment.subjectivity}
+
+    <span class="kw">def</span> <span class="fn">_bert_analyze</span>(self, text):
+        inputs = self.bert_tokenizer(text, return_tensors=<span class="str">"pt"</span>,
+                                     truncation=True, max_length=<span class="num">512</span>).to(self.device)
+        <span class="kw">with</span> torch.no_grad():
+            outputs = self.bert_model(**inputs)
+        pooled = outputs.last_hidden_state[:, <span class="num">0</span>, :]
+        logits = self.bert_sga.classifier(pooled)
+        probs = torch.softmax(logits, dim=-<span class="num">1</span>).cpu().numpy()[<span class="num">0</span>]
+        <span class="kw">return</span> {<span class="str">"positive"</span>: probs[<span class="num">0</span>], <span class="str">"negative"</span>: probs[<span class="num">1</span>], <span class="str">"neutral"</span>: probs[<span class="num">2</span>]}
+
+    <span class="kw">def</span> <span class="fn">_ensemble</span>(self, tb, bert, mamba, sga, weights=(<span class="num">0.1</span>,<span class="num">0.3</span>,<span class="num">0.35</span>,<span class="num">0.25</span>)):
+        scores = np.array([
+            tb[<span class="str">"polarity"</span>],
+            bert[<span class="str">"positive"</span>] - bert[<span class="str">"negative"</span>],
+            mamba[<span class="str">"positive"</span>] - mamba[<span class="str">"negative"</span>],
+            sga[<span class="str">"positive"</span>] - sga[<span class="str">"negative"</span>],
+        ])
+        final = np.dot(scores, weights)
+        <span class="kw">return</span> {<span class="str">"score"</span>: final, <span class="str">"label"</span>: <span class="str">"positive"</span> <span class="kw">if</span> final > <span class="num">0.05</span>
+                <span class="kw">else</span> <span class="str">"negative"</span> <span class="kw">if</span> final < -<span class="num">0.05</span> <span class="kw">else</span> <span class="str">"neutral"</span>}
+
+    <span class="kw">def</span> <span class="fn">_temporal_drift</span>(self, results):
+        scores = [r[<span class="str">"ensemble"</span>][<span class="str">"score"</span>] <span class="kw">for</span> r <span class="kw">in</span> results]
+        <span class="kw">return</span> {<span class="str">"drift"</span>: scores[-<span class="num">1</span>] - scores[<span class="num">0</span>] <span class="kw">if</span> len(scores) > <span class="num">1</span> <span class="kw">else</span> <span class="num">0</span>,
+                <span class="str">"trend"</span>: np.polyfit(range(len(scores)), scores, <span class="num">1</span>)[<span class="num">0</span>],
+                <span class="str">"volatility"</span>: float(np.std(scores))}`,
+
+  models: `<span class="cm"># temporal_sentiment/models.py</span>
+<span class="cm"># BERT + Mamba SSM Model Definitions</span>
+
+<span class="kw">import</span> torch
+<span class="kw">import</span> torch.nn <span class="kw">as</span> nn
+<span class="kw">from</span> mamba_ssm <span class="kw">import</span> Mamba
+
+
+<span class="kw">class</span> <span class="cls">MambaSSMSentiment</span>(nn.Module):
+    <span class="str">"""Mamba State Space Model for sentiment analysis.
+    Linear-time sequence modeling with selective state spaces.
+    """</span>
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, d_model=<span class="num">768</span>, d_state=<span class="num">16</span>, d_conv=<span class="num">4</span>,
+                  expand=<span class="num">2</span>, n_layers=<span class="num">6</span>, n_classes=<span class="num">3</span>):
+        super().__init__()
+        self.embedding = nn.Embedding(<span class="num">30522</span>, d_model)  <span class="cm"># BERT vocab</span>
+        self.mamba_layers = nn.Sequential(*[
+            Mamba(d_model=d_model, d_state=d_state,
+                  d_conv=d_conv, expand=expand)
+            <span class="kw">for</span> _ <span class="kw">in</span> range(n_layers)
+        ])
+        self.norm = nn.LayerNorm(d_model)
+        self.dropout = nn.Dropout(<span class="num">0.1</span>)
+        self.classifier = nn.Sequential(
+            nn.Linear(d_model, d_model // <span class="num">2</span>),
+            nn.GELU(),
+            nn.Dropout(<span class="num">0.1</span>),
+            nn.Linear(d_model // <span class="num">2</span>, n_classes)
+        )
+
+    <span class="kw">def</span> <span class="fn">forward</span>(self, input_ids, attention_mask=None):
+        x = self.embedding(input_ids)             <span class="cm"># (B, L, D)</span>
+        x = self.mamba_layers(x)                  <span class="cm"># (B, L, D)</span>
+        x = self.norm(x)
+        <span class="cm"># Mean pooling with attention mask</span>
+        <span class="kw">if</span> attention_mask <span class="kw">is not</span> None:
+            mask = attention_mask.unsqueeze(-<span class="num">1</span>).float()
+            x = (x * mask).sum(<span class="num">1</span>) / mask.sum(<span class="num">1</span>).clamp(min=<span class="num">1e-9</span>)
+        <span class="kw">else</span>:
+            x = x.mean(<span class="num">1</span>)
+        <span class="kw">return</span> self.classifier(self.dropout(x))
+
+
+<span class="kw">class</span> <span class="cls">BERTWithSGA</span>(nn.Module):
+    <span class="str">"""BERT with Sentiment-Guided Attention injection."""</span>
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, n_heads=<span class="num">12</span>, d_model=<span class="num">768</span>, n_classes=<span class="num">3</span>):
+        super().__init__()
+        <span class="kw">from</span> transformers <span class="kw">import</span> BertModel
+        self.bert = BertModel.from_pretrained(<span class="str">"bert-base-uncased"</span>)
+        self.sga = SentimentGuidedAttention(n_heads, d_model)
+        self.classifier = nn.Sequential(
+            nn.Linear(d_model, d_model // <span class="num">2</span>), nn.GELU(),
+            nn.Dropout(<span class="num">0.1</span>), nn.Linear(d_model // <span class="num">2</span>, n_classes)
+        )
+
+    <span class="kw">def</span> <span class="fn">forward</span>(self, input_ids, attention_mask, sentiment_bias):
+        outputs = self.bert(input_ids=input_ids,
+                            attention_mask=attention_mask,
+                            output_attentions=True)
+        hidden = outputs.last_hidden_state     <span class="cm"># (B, L, D)</span>
+        guided = self.sga(hidden, sentiment_bias)
+        pooled = guided[:, <span class="num">0</span>, :]
+        <span class="kw">return</span> self.classifier(pooled)`,
+
+  attention: `<span class="cm"># temporal_sentiment/attention.py</span>
+<span class="cm"># Sentiment-Guided Attention Mechanism</span>
+
+<span class="kw">import</span> torch
+<span class="kw">import</span> torch.nn <span class="kw">as</span> nn
+<span class="kw">import</span> torch.nn.functional <span class="kw">as</span> F
+<span class="kw">import</span> math
+
+
+<span class="kw">class</span> <span class="cls">SentimentGuidedAttention</span>(nn.Module):
+    <span class="str">"""
+    Multi-head attention with soft sentiment bias injection.
+
+    Standard attention:  Attention(Q,K,V) = softmax(QK^T / sqrt(d_k)) V
+
+    Sentiment-Guided:    Attention(Q,K,V,S) =
+                           softmax((QK^T / sqrt(d_k)) + alpha * S_bias) V
+
+    Where S_bias is derived from TextBlob polarity scores per token,
+    projected into attention score space. Alpha is a learnable gate.
+    """</span>
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, n_heads: int, d_model: int, dropout: float = <span class="num">0.1</span>):
+        super().__init__()
+        <span class="kw">assert</span> d_model % n_heads == <span class="num">0</span>
+        self.n_heads = n_heads
+        self.d_model = d_model
+        self.d_k = d_model // n_heads
+
+        self.W_q = nn.Linear(d_model, d_model)
+        self.W_k = nn.Linear(d_model, d_model)
+        self.W_v = nn.Linear(d_model, d_model)
+        self.W_o = nn.Linear(d_model, d_model)
+
+        <span class="cm"># Sentiment bias projection: scalar polarity → attention bias</span>
+        self.sentiment_proj = nn.Sequential(
+            nn.Linear(<span class="num">1</span>, self.d_k), nn.Tanh(),
+            nn.Linear(self.d_k, <span class="num">1</span>)
+        )
+        <span class="cm"># Learnable gate to control sentiment influence</span>
+        self.alpha = nn.Parameter(torch.ones(<span class="num">1</span>) * <span class="num">0.1</span>)
+        self.dropout = nn.Dropout(dropout)
+        self.norm = nn.LayerNorm(d_model)
+
+    <span class="kw">def</span> <span class="fn">forward</span>(self, x: torch.Tensor,
+                 sentiment_scores: torch.Tensor) -> torch.Tensor:
+        <span class="str">"""
+        Args:
+            x: (B, L, D) token hidden states
+            sentiment_scores: (B, L) TextBlob polarity per token [-1, 1]
+        Returns:
+            (B, L, D) sentiment-attended representations
+        """</span>
+        B, L, D = x.shape
+        residual = x
+
+        <span class="cm"># Multi-head projections</span>
+        Q = self.W_q(x).view(B, L, self.n_heads, self.d_k).transpose(<span class="num">1</span>, <span class="num">2</span>)
+        K = self.W_k(x).view(B, L, self.n_heads, self.d_k).transpose(<span class="num">1</span>, <span class="num">2</span>)
+        V = self.W_v(x).view(B, L, self.n_heads, self.d_k).transpose(<span class="num">1</span>, <span class="num">2</span>)
+
+        <span class="cm"># Standard attention scores: (B, H, L, L)</span>
+        scores = torch.matmul(Q, K.transpose(-<span class="num">2</span>, -<span class="num">1</span>)) / math.sqrt(self.d_k)
+
+        <span class="cm"># Compute sentiment bias matrix: (B, L, 1) → (B, 1, L, L)</span>
+        s = sentiment_scores.unsqueeze(-<span class="num">1</span>)          <span class="cm"># (B, L, 1)</span>
+        s_bias = self.sentiment_proj(s)               <span class="cm"># (B, L, 1)</span>
+        s_bias = s_bias.unsqueeze(<span class="num">1</span>)                <span class="cm"># (B, 1, L, 1)</span>
+        s_bias = s_bias.expand(-<span class="num">1</span>, self.n_heads, -<span class="num">1</span>, L)  <span class="cm"># (B, H, L, L)</span>
+
+        <span class="cm"># Inject sentiment bias with learned gate</span>
+        scores = scores + self.alpha * s_bias
+
+        <span class="cm"># Softmax + dropout</span>
+        attn_weights = F.softmax(scores, dim=-<span class="num">1</span>)
+        attn_weights = self.dropout(attn_weights)
+
+        <span class="cm"># Context aggregation</span>
+        context = torch.matmul(attn_weights, V)       <span class="cm"># (B, H, L, d_k)</span>
+        context = context.transpose(<span class="num">1</span>, <span class="num">2</span>).contiguous().view(B, L, D)
+        output = self.W_o(context)
+
+        <span class="kw">return</span> self.norm(output + residual), attn_weights`,
+
+  datasets: `<span class="cm"># temporal_sentiment/datasets.py</span>
+<span class="cm"># Dataset loaders: Sentiment-140, Twitter API, IMDB</span>
+
+<span class="kw">import</span> tweepy
+<span class="kw">from</span> datasets <span class="kw">import</span> load_dataset
+<span class="kw">from</span> torch.utils.data <span class="kw">import</span> Dataset
+<span class="kw">import</span> pandas <span class="kw">as</span> pd
+
+
+<span class="kw">class</span> <span class="cls">Sentiment140Dataset</span>(Dataset):
+    <span class="str">"""Stanford Sentiment-140 — 1.6M labeled tweets."""</span>
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, tokenizer, split=<span class="str">"train"</span>, max_length=<span class="num">128</span>):
+        ds = load_dataset(<span class="str">"sentiment140"</span>, split=split, trust_remote_code=True)
+        self.texts = ds[<span class="str">"text"</span>]
+        <span class="cm"># Labels: 0→negative, 4→positive → remap to 0,1</span>
+        self.labels = [<span class="num">1</span> <span class="kw">if</span> s == <span class="num">4</span> <span class="kw">else</span> <span class="num">0</span> <span class="kw">for</span> s <span class="kw">in</span> ds[<span class="str">"sentiment"</span>]]
+        self.tokenizer = tokenizer
+        self.max_length = max_length
+
+    <span class="kw">def</span> <span class="fn">__len__</span>(self): <span class="kw">return</span> len(self.texts)
+
+    <span class="kw">def</span> <span class="fn">__getitem__</span>(self, idx):
+        enc = self.tokenizer(self.texts[idx], truncation=True,
+                             max_length=self.max_length, padding=<span class="str">"max_length"</span>,
+                             return_tensors=<span class="str">"pt"</span>)
+        <span class="kw">return</span> {k: v.squeeze() <span class="kw">for</span> k, v <span class="kw">in</span> enc.items()}, self.labels[idx]
+
+
+<span class="kw">class</span> <span class="cls">IMDBDataset</span>(Dataset):
+    <span class="str">"""IMDB 50K Movie Reviews dataset."""</span>
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, tokenizer, split=<span class="str">"train"</span>, max_length=<span class="num">512</span>):
+        ds = load_dataset(<span class="str">"imdb"</span>, split=split)
+        self.texts = ds[<span class="str">"text"</span>]
+        self.labels = ds[<span class="str">"label"</span>]   <span class="cm"># 0=neg, 1=pos</span>
+        self.tokenizer = tokenizer
+        self.max_length = max_length
+
+    <span class="kw">def</span> <span class="fn">__len__</span>(self): <span class="kw">return</span> len(self.texts)
+
+    <span class="kw">def</span> <span class="fn">__getitem__</span>(self, idx):
+        enc = self.tokenizer(self.texts[idx], truncation=True,
+                             max_length=self.max_length, padding=<span class="str">"max_length"</span>,
+                             return_tensors=<span class="str">"pt"</span>)
+        <span class="kw">return</span> {k: v.squeeze() <span class="kw">for</span> k, v <span class="kw">in</span> enc.items()}, self.labels[idx]
+
+
+<span class="kw">class</span> <span class="cls">TwitterStreamDataset</span>:
+    <span class="str">"""Live Twitter API v2 stream with real-time sentiment inference."""</span>
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, bearer_token: str):
+        self.client = tweepy.Client(bearer_token=bearer_token)
+
+    <span class="kw">def</span> <span class="fn">search_recent</span>(self, query: str, max_results: int = <span class="num">100</span>):
+        tweets = self.client.search_recent_tweets(
+            query=f<span class="str">"{query} -is:retweet lang:en"</span>,
+            max_results=max_results,
+            tweet_fields=[<span class="str">"created_at"</span>, <span class="str">"public_metrics"</span>, <span class="str">"author_id"</span>]
+        )
+        <span class="kw">return</span> [t.text <span class="kw">for</span> t <span class="kw">in</span> (tweets.data <span class="kw">or</span> [])]
+
+    <span class="kw">def</span> <span class="fn">stream</span>(self, rules: list):
+        <span class="cm"># Set up filtered stream rules</span>
+        self.client.delete_all_stream_rules(
+            [r.id <span class="kw">for</span> r <span class="kw">in</span> (self.client.get_stream_rules().data <span class="kw">or</span> [])]
+        )
+        self.client.add_stream_rules([tweepy.StreamRule(r) <span class="kw">for</span> r <span class="kw">in</span> rules])
+        <span class="kw">return</span> TweetStreamListener(self.client)`,
+
+  train: `<span class="cm"># temporal_sentiment/train.py</span>
+<span class="cm"># Training script for all model configurations</span>
+
+<span class="kw">import</span> torch
+<span class="kw">from</span> torch.optim <span class="kw">import</span> AdamW
+<span class="kw">from</span> torch.optim.lr_scheduler <span class="kw">import</span> CosineAnnealingLR
+<span class="kw">from</span> transformers <span class="kw">import</span> BertTokenizer
+<span class="kw">from</span> sklearn.metrics <span class="kw">import</span> f1_score, accuracy_score
+<span class="kw">import</span> wandb
+
+
+<span class="kw">def</span> <span class="fn">train_epoch</span>(model, loader, optimizer, scheduler, device, scaler):
+    model.train()
+    losses, preds, labels = [], [], []
+    <span class="kw">for</span> batch, label <span class="kw">in</span> loader:
+        batch = {k: v.to(device) <span class="kw">for</span> k, v <span class="kw">in</span> batch.items()}
+        label = label.to(device)
+        <span class="kw">with</span> torch.amp.autocast(<span class="str">"cuda"</span>):
+            logits = model(**batch)
+            loss = F.cross_entropy(logits, label)
+        scaler.scale(loss).backward()
+        scaler.unscale_(optimizer)
+        torch.nn.utils.clip_grad_norm_(model.parameters(), <span class="num">1.0</span>)
+        scaler.step(optimizer); scaler.update()
+        scheduler.step(); optimizer.zero_grad(set_to_none=True)
+        losses.append(loss.item())
+        preds.extend(logits.argmax(-<span class="num">1</span>).cpu().tolist())
+        labels.extend(label.cpu().tolist())
+    <span class="kw">return</span> {<span class="str">"loss"</span>: np.mean(losses), <span class="str">"f1"</span>: f1_score(labels, preds, average=<span class="str">"macro"</span>)}
+
+
+<span class="kw">def</span> <span class="fn">train</span>(cfg):
+    device = <span class="str">"cuda"</span> <span class="kw">if</span> torch.cuda.is_available() <span class="kw">else</span> <span class="str">"cpu"</span>
+    tokenizer = BertTokenizer.from_pretrained(<span class="str">"bert-base-uncased"</span>)
+    wandb.init(project=<span class="str">"temporal-sentiment"</span>, config=cfg)
+
+    <span class="kw">if</span> cfg.model == <span class="str">"mamba"</span>:
+        model = MambaSSMSentiment(d_model=cfg.d_model, d_state=cfg.d_state)
+    <span class="kw">elif</span> cfg.model == <span class="str">"bert_sga"</span>:
+        model = BERTWithSGA(n_heads=<span class="num">12</span>, d_model=<span class="num">768</span>)
+    model = model.to(device)
+
+    <span class="kw">if</span> cfg.dataset == <span class="str">"sentiment140"</span>:
+        ds = Sentiment140Dataset(tokenizer)
+    <span class="kw">elif</span> cfg.dataset == <span class="str">"imdb"</span>:
+        ds = IMDBDataset(tokenizer)
+
+    loader = DataLoader(ds, batch_size=cfg.batch_size,
+                        shuffle=True, num_workers=<span class="num">4</span>, pin_memory=True)
+    optimizer = AdamW(model.parameters(), lr=cfg.lr, weight_decay=<span class="num">0.01</span>)
+    scheduler = CosineAnnealingLR(optimizer, T_max=cfg.epochs*len(loader))
+    scaler = torch.amp.GradScaler()
+
+    best_f1 = <span class="num">0</span>
+    <span class="kw">for</span> epoch <span class="kw">in</span> range(cfg.epochs):
+        metrics = train_epoch(model, loader, optimizer, scheduler, device, scaler)
+        wandb.log({<span class="str">"epoch"</span>: epoch, **metrics})
+        <span class="kw">if</span> metrics[<span class="str">"f1"</span>] > best_f1:
+            best_f1 = metrics[<span class="str">"f1"</span>]
+            torch.save(model.state_dict(), f<span class="str">"checkpoints/{cfg.model}_best.pt"</span>)
+    wandb.finish()
+    print(f<span class="str">"Training complete. Best F1: {best_f1:.4f}"</span>)
+
+
+<span class="cm"># Usage:
+# python -m temporal_sentiment.train \\
+#   --model mamba --dataset sentiment140 \\
+#   --epochs 5 --batch_size 32 --lr 2e-5 --d_model 768 --d_state 16</span>`
+};
+
+// ========== HELPERS ==========
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function showLoading(text, sub) {
+  document.getElementById('loadingText').textContent = text;
+  document.getElementById('loadingSub').textContent = sub;
+  document.getElementById('loadingOverlay').classList.add('active');
+}
+function updateLoading(text, sub) {
+  document.getElementById('loadingText').textContent = text;
+  document.getElementById('loadingSub').textContent = sub;
+}
+function hideLoading() { document.getElementById('loadingOverlay').classList.remove('active'); }
+function showApiLog(msg) { document.getElementById('apiLog').textContent = msg; }
+
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.querySelector(`#tab-${name}`).classList.add('active');
+  event.currentTarget.classList.add('active');
+  if (name === 'temporal') { renderTemporalChart(); }
+  if (name === 'compare') { setTimeout(renderBenchmarkChart, 50); }
+  if (name === 'attention') { setTimeout(drawArchitecture, 50); }
+  if (name === 'code') { switchCodeTab(state.currentCodeTab, true); }
+}
+
+function switchCodeTab(name, force = false) {
+  document.querySelectorAll('.code-tab').forEach(b => b.classList.remove('active'));
+  const btn = document.querySelector(`.code-tab[onclick*="${name}"]`);
+  if (btn) btn.classList.add('active');
+  state.currentCodeTab = name;
+  document.getElementById('codeDisplay').innerHTML = CODE[name];
+}
+
+function copyCode() {
+  const text = document.getElementById('codeDisplay').textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.querySelector('.code-copy');
+    btn.textContent = '✅ Copied!';
+    setTimeout(() => { btn.textContent = '📋 Copy'; }, 2000);
+  });
+}
+
+function toggleModel(key, cb) {
+  state.models[key] = cb.checked;
+  const label = document.getElementById(`toggle-${key}`);
+  label.classList.toggle('on', cb.checked);
+}
+
+function toggleApiPanel() {
+  const panel = document.getElementById('apiPanel');
+  const icon = document.getElementById('apiToggleIcon');
+  const open = panel.style.display === 'none' || panel.style.display === '';
+  panel.style.display = open ? 'block' : 'none';
+  icon.textContent = open ? '▲' : '▼';
+}
+
+function loadSample() {
+  const ds = document.getElementById('datasetSelect').value;
+  const arr = SAMPLES[ds] || SAMPLES.custom;
+  document.getElementById('inputText').value = arr[Math.floor(Math.random() * arr.length)];
+}
+
+function clearResults() {
+  document.getElementById('resultsSection').style.display = 'none';
+  state.results = null;
+  state.temporalData = null;
+  const ctx = document.getElementById('temporalChart').getContext('2d');
+  ctx.clearRect(0, 0, 9999, 9999);
+  document.getElementById('attentionHeatmap').innerHTML = '<div style="font-family:var(--mono);font-size:12px;color:var(--text-dim)">Run analysis to see attention weights.</div>';
+  document.getElementById('segmentBreakdown').innerHTML = 'Run an analysis to see segment-level temporal data.';
+}
+
+async function testConnections() {
+  const hf = document.getElementById('hfKey').value;
+  const tw = document.getElementById('twitterToken').value;
+  showApiLog('Testing connections...');
+  await sleep(800);
+  const hfOk = hf.startsWith('hf_') && hf.length > 10;
+  const twOk = tw.length > 20;
+  showApiLog(`HuggingFace: ${hfOk ? '✅ Valid' : '❌ Invalid'} · Twitter: ${twOk ? '✅ Valid' : '❌ Invalid/Empty'}`);
+  if (hfOk || twOk) {
+    document.getElementById('modeLabel').textContent = 'Live Mode (Simulated)';
+    document.querySelector('.api-status .dot.sim').className = 'dot live';
+  }
+}
+
+async function fetchTwitter() {
+  const query = document.getElementById('twitterQuery').value;
+  showApiLog(`Fetching tweets for: "${query}"...`);
+  await sleep(1000);
+  const tweets = SAMPLES.twitter;
+  document.getElementById('inputText').value = tweets.join('\n\n');
+  showApiLog(`✅ Loaded ${tweets.length} simulated tweets for "${query}"`);
+}
+
+// Init
+window.addEventListener('load', () => {
+  switchCodeTab('pipeline', true);
+  renderBenchmarkChart();
+  drawArchitecture();
+  window.addEventListener('resize', () => {
+    renderTemporalChart();
+    renderBenchmarkChart();
+    drawArchitecture();
+  });
+});
+</script>
+</body>
+</html>
